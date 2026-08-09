@@ -115,6 +115,7 @@ private struct SimpleRowView: View {
     @ObservedObject var store: Store
     let item: Item
     @State private var isHovering = false
+    @State private var isEditingTitle = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -130,10 +131,17 @@ private struct SimpleRowView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
 
-            Text(item.title)
-                .font(.system(size: 17))
-                .strikethrough(item.isFinished)
-                .foregroundStyle(item.isFinished ? .secondary : .primary)
+            EditableText(
+                isEditing: $isEditingTitle,
+                text: item.title,
+                font: .system(size: 17),
+                onCommit: { store.rename(item, title: $0) }
+            ) {
+                Text(item.title)
+                    .font(.system(size: 17))
+                    .strikethrough(item.isFinished)
+                    .foregroundStyle(item.isFinished ? .secondary : .primary)
+            }
 
             Spacer()
 
