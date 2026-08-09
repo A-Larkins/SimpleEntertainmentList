@@ -7,6 +7,7 @@ struct SequencedRowView: View {
     let item: Item
     @State private var newUnitLabel: String = ""
     @State private var isHovering = false
+    @State private var isEditingTitle = false
 
     private var addPlaceholder: String {
         if let unitName = item.kind.unitName {
@@ -26,9 +27,16 @@ struct SequencedRowView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 20)
 
-                Text(item.title)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
+                EditableText(
+                    isEditing: $isEditingTitle,
+                    text: item.title,
+                    font: .system(size: 17, weight: .semibold),
+                    onCommit: { store.rename(item, title: $0) }
+                ) {
+                    Text(item.title)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                }
 
                 Spacer()
 
@@ -120,6 +128,7 @@ private struct SequenceUnitRow: View {
     let item: Item
     let unit: Episode
     @State private var isHovering = false
+    @State private var isEditingLabel = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -131,10 +140,17 @@ private struct SequenceUnitRow: View {
             }
             .buttonStyle(.plain)
 
-            Text(unit.label)
-                .font(.system(size: 15))
-                .strikethrough(unit.watched)
-                .foregroundStyle(unit.watched ? .secondary : .primary)
+            EditableText(
+                isEditing: $isEditingLabel,
+                text: unit.label,
+                font: .system(size: 15),
+                onCommit: { store.renameEpisode(item: item, episode: unit, label: $0) }
+            ) {
+                Text(unit.label)
+                    .font(.system(size: 15))
+                    .strikethrough(unit.watched)
+                    .foregroundStyle(unit.watched ? .secondary : .primary)
+            }
 
             Spacer()
 

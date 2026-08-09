@@ -22,6 +22,14 @@ final class Store: ObservableObject {
         items.insert(Item(title: trimmed, kind: kind), at: 0)
     }
 
+    /// Retitle in place — handy when the same thing comes round again with new
+    /// details, like a team playing back-to-back nights at different times.
+    func rename(_ item: Item, title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].title = trimmed
+    }
+
     /// Marks a simple (non-show) item done for good — it archives to Finished.
     func toggleFinished(_ item: Item) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
@@ -41,6 +49,14 @@ final class Store: ObservableObject {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].episodes.append(Episode(label: trimmed))
+    }
+
+    func renameEpisode(item: Item, episode: Episode, label: String) {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let itemIndex = items.firstIndex(where: { $0.id == item.id }),
+              let episodeIndex = items[itemIndex].episodes.firstIndex(where: { $0.id == episode.id }) else { return }
+        items[itemIndex].episodes[episodeIndex].label = trimmed
     }
 
     func toggleEpisodeWatched(item: Item, episode: Episode) {
