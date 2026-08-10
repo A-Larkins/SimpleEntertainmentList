@@ -1,103 +1,107 @@
 import Foundation
 
-enum ItemKind: String, Codable, CaseIterable, Identifiable {
-    case book = "Book"
-    case audiobook = "Audiobook"
-    case movie = "Movie"
-    case show = "Show"
-    case sports = "Sports"
-
-    var id: String { rawValue }
-
-    var symbol: String {
-        switch self {
-        case .book: return "book.closed"
-        case .audiobook: return "headphones"
-        case .movie: return "film"
-        case .show: return "tv"
-        case .sports: return "sportscourt"
-        }
+/// Tags are freeform — "sports", "audiobook", "with dad", whatever. They're kept
+/// lowercase so the same tag typed two ways stays one tag.
+enum Tag {
+    static func normalize(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Whether this kind is worked through in numbered pieces (episodes, chapters)
-    /// with a daily pace, rather than as a single sitting.
-    var tracksSequence: Bool {
-        switch self {
-        case .show, .book, .audiobook: return true
-        case .movie, .sports: return false
-        }
-    }
-
-    /// Show episodes are a concrete, fixed unit. Books/audiobooks are freeform —
-    /// a chunk could be "4 chapters", "25 pages", whatever the day calls for —
-    /// so there's no fixed noun for them.
-    var unitName: String? {
-        self == .show ? "episode" : nil
+    /// Splits a typed list like "sports, playoffs" into distinct tags, order kept.
+    static func parse(_ raw: String) -> [String] {
+        var seen: Set<String> = []
+        return raw.split(whereSeparator: { $0 == "," || $0 == "\n" })
+            .compactMap { normalize(String($0)) }
+            .filter { seen.insert($0).inserted }
     }
 }
 
-struct Episode: Codable, Identifiable, Equatable {
+/// A piece of an item — an episode number, a chapter, "pages 40-80". Optional:
+/// an item is perfectly fine as just a title.
+struct Part: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var label: String
-    var watched: Bool = false
-    var watchedDate: Date? = nil
+    var isDone: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, isDone
+        case legacyWatched = "watched"
+    }
+
+    init(label: String) {
+        self.label = label
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        label = try c.decode(String.self, forKey: .label)
+        let legacyWatched = try c.decodeIfPresent(Bool.self, forKey: .legacyWatched) ?? false
+        isDone = try c.decodeIfPresent(Bool.self, forKey: .isDone) ?? legacyWatched
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(label, forKey: .label)
+        try c.encode(isDone, forKey: .isDone)
+    }
 }
 
 struct Item: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var title: String
-    var kind: ItemKind
+    var tags: [String] = []
     var isFinished: Bool = false
-    var dailyEpisodeGoal: Int = 1
-    var episodes: [Episode] = []
+    var parts: [Part] = []
     var dateAdded: Date = Date()
 
     enum CodingKeys: String, CodingKey {
-        case id, title, kind, isFinished, dailyEpisodeGoal, episodes, dateAdded
+        case id, title, tags, isFinished, parts, dateAdded
+        case legacyKind = "kind"
+        case legacyEpisodes = "episodes"
         case legacyIsDone = "isDone"
     }
 
-    init(title: String, kind: ItemKind) {
+    init(title: String, tags: [String] = []) {
         self.title = title
-        self.kind = kind
+        self.tags = tags
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         title = try c.decode(String.self, forKey: .title)
-        kind = try c.decode(ItemKind.self, forKey: .kind)
         dateAdded = try c.decodeIfPresent(Date.self, forKey: .dateAdded) ?? Date()
+
+        // Categories used to be a fixed enum; they're just another tag now.
+        let legacyKind = try c.decodeIfPresent(String.self, forKey: .legacyKind)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags)
+            ?? legacyKind.flatMap { Tag.normalize($0).map { [$0] } }
+            ?? []
 
         let legacyDone = try c.decodeIfPresent(Bool.self, forKey: .legacyIsDone) ?? false
         isFinished = try c.decodeIfPresent(Bool.self, forKey: .isFinished) ?? legacyDone
-        dailyEpisodeGoal = try c.decodeIfPresent(Int.self, forKey: .dailyEpisodeGoal) ?? 1
-        episodes = try c.decodeIfPresent([Episode].self, forKey: .episodes) ?? []
+        parts = try c.decodeIfPresent([Part].self, forKey: .parts)
+            ?? c.decodeIfPresent([Part].self, forKey: .legacyEpisodes)
+            ?? []
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encode(title, forKey: .title)
-        try c.encode(kind, forKey: .kind)
+        try c.encode(tags, forKey: .tags)
         try c.encode(isFinished, forKey: .isFinished)
-        try c.encode(dailyEpisodeGoal, forKey: .dailyEpisodeGoal)
-        try c.encode(episodes, forKey: .episodes)
+        try c.encode(parts, forKey: .parts)
         try c.encode(dateAdded, forKey: .dateAdded)
     }
 
-    /// Episodes already watched today, counted against the daily goal.
-    func episodesWatchedToday(calendar: Calendar = .current) -> Int {
-        episodes.filter { episode in
-            guard episode.watched, let watchedDate = episode.watchedDate else { return false }
-            return calendar.isDateInToday(watchedDate)
-        }.count
-    }
+    var pendingParts: [Part] { parts.filter { !$0.isDone } }
+    var donePartCount: Int { parts.count - pendingParts.count }
 
-    /// The next episodes due today, capped by whatever's left of the daily goal.
-    func pendingEpisodesForToday(calendar: Calendar = .current) -> [Episode] {
-        let remaining = max(0, dailyEpisodeGoal - episodesWatchedToday(calendar: calendar))
-        guard remaining > 0 else { return [] }
-        return Array(episodes.filter { !$0.watched }.prefix(remaining))
+    func hasTag(_ tag: String) -> Bool {
+        tags.contains(tag)
     }
 }
