@@ -4,9 +4,11 @@ A tiny macOS app for tracking what you want to read or watch next — books, mov
 
 ## Features
 
-- Add a title, tag it as a Book, Movie, or Show
+- Add a title and give it any tags you like — `sports`, `audiobook`, `with dad`. No fixed categories.
+- Click a tag to filter the list; sort by newest, oldest, title, or how much is left; optionally group by tag
+- Add parts under any item when you want to be specific — "episode 4", "chapter 9", "pages 40–80". Optional, and no daily quota.
 - Check items off as you finish them — they move to a Finished section
-- Swipe to delete
+- Click any title, tag line, or part to edit it in place
 - Native SwiftUI app, warm paper-and-ink theme with light/dark mode support
 
 ## Requirements

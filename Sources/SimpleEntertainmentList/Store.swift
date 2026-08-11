@@ -16,23 +16,39 @@ final class Store: ObservableObject {
         load()
     }
 
-    func add(title: String, kind: ItemKind) {
+    /// Every tag in use, most-used first, so the filter bar leads with the ones
+    /// that actually earn their space.
+    var allTags: [String] {
+        var counts: [String: Int] = [:]
+        for item in items {
+            for tag in item.tags { counts[tag, default: 0] += 1 }
+        }
+        return counts.keys.sorted { lhs, rhs in
+            counts[lhs] == counts[rhs] ? lhs < rhs : counts[lhs]! > counts[rhs]!
+        }
+    }
+
+    func add(title: String, tags: [String]) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        items.insert(Item(title: trimmed, kind: kind), at: 0)
+        items.insert(Item(title: trimmed, tags: tags), at: 0)
     }
 
     /// Retitle in place — handy when the same thing comes round again with new
     /// details, like a team playing back-to-back nights at different times.
     func rename(_ item: Item, title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        guard !trimmed.isEmpty, let index = index(of: item) else { return }
         items[index].title = trimmed
     }
 
-    /// Marks a simple (non-show) item done for good — it archives to Finished.
+    func setTags(_ item: Item, tags: [String]) {
+        guard let index = index(of: item) else { return }
+        items[index].tags = tags
+    }
+
     func toggleFinished(_ item: Item) {
-        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        guard let index = index(of: item) else { return }
         items[index].isFinished.toggle()
     }
 
@@ -40,41 +56,45 @@ final class Store: ObservableObject {
         items.removeAll { $0.id == item.id }
     }
 
-    func setDailyGoal(_ item: Item, goal: Int) {
-        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].dailyEpisodeGoal = max(1, goal)
-    }
-
-    func addEpisode(to item: Item, label: String) {
+    func addPart(to item: Item, label: String) {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].episodes.append(Episode(label: trimmed))
+        guard !trimmed.isEmpty, let index = index(of: item) else { return }
+        items[index].parts.append(Part(label: trimmed))
     }
 
-    func renameEpisode(item: Item, episode: Episode, label: String) {
+    func renamePart(item: Item, part: Part, label: String) {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
-              let itemIndex = items.firstIndex(where: { $0.id == item.id }),
-              let episodeIndex = items[itemIndex].episodes.firstIndex(where: { $0.id == episode.id }) else { return }
-        items[itemIndex].episodes[episodeIndex].label = trimmed
+              let itemIndex = index(of: item),
+              let partIndex = index(of: part, in: itemIndex) else { return }
+        items[itemIndex].parts[partIndex].label = trimmed
     }
 
-    func toggleEpisodeWatched(item: Item, episode: Episode) {
-        guard let itemIndex = items.firstIndex(where: { $0.id == item.id }),
-              let episodeIndex = items[itemIndex].episodes.firstIndex(where: { $0.id == episode.id }) else { return }
-        let watched = items[itemIndex].episodes[episodeIndex].watched
-        items[itemIndex].episodes[episodeIndex].watched = !watched
-        items[itemIndex].episodes[episodeIndex].watchedDate = watched ? nil : Date()
+    func togglePartDone(item: Item, part: Part) {
+        guard let itemIndex = index(of: item),
+              let partIndex = index(of: part, in: itemIndex) else { return }
+        items[itemIndex].parts[partIndex].isDone.toggle()
     }
 
-    func deleteEpisode(item: Item, episode: Episode) {
-        guard let itemIndex = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[itemIndex].episodes.removeAll { $0.id == episode.id }
+    func deletePart(item: Item, part: Part) {
+        guard let itemIndex = index(of: item) else { return }
+        items[itemIndex].parts.removeAll { $0.id == part.id }
     }
 
+    private func index(of item: Item) -> Int? {
+        items.firstIndex { $0.id == item.id }
+    }
+
+    private func index(of part: Part, in itemIndex: Int) -> Int? {
+        items[itemIndex].parts.firstIndex { $0.id == part.id }
+    }
+
+    /// A file we can't read is a file we leave alone — decoding into an empty
+    /// list would immediately save that emptiness back over the real data.
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        items = (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([Item].self, from: data) else { return }
+        items = decoded
     }
 
     private func save() {
