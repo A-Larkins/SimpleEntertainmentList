@@ -12,6 +12,8 @@ struct EditableText<Display: View>: View {
     let font: Font
     /// Tags can legitimately be cleared to nothing; a title can't.
     var allowsEmpty: Bool = false
+    /// Tags to finish as you type. Empty for a title, which is nobody's to guess.
+    var completions: [String] = []
     let onCommit: (String) -> Void
     @ViewBuilder let display: () -> Display
 
@@ -25,6 +27,7 @@ struct EditableText<Display: View>: View {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
                     .font(font)
+                    .tagCompletion(text: $draft, choices: completions, font: font)
                     .focused($isFocused)
                     .onSubmit(commit)
                     .onExitCommand(perform: cancel)
@@ -79,7 +82,8 @@ struct EditableText<Display: View>: View {
         // Escape already closed the field; the focus loss that follows shouldn't save.
         guard isEditing else { return }
         isEditing = false
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = TagCompletion.accepting(draft, in: completions)
+        let trimmed = resolved.trimmingCharacters(in: .whitespacesAndNewlines)
         guard allowsEmpty || !trimmed.isEmpty else { return }
         guard trimmed != text else { return }
         onCommit(trimmed)

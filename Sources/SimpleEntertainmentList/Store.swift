@@ -6,32 +6,62 @@ final class Store: ObservableObject {
         didSet { save() }
     }
 
+    /// Tags outlive the items wearing them — finish the last show on the list and
+    /// "show" is still there to pick next time. Seeded with the everyday five.
+    @Published private(set) var savedTags: [String] = Store.starterTags {
+        didSet { saveTags() }
+    }
+
+    static let starterTags = ["audiobook", "ebook", "sports", "show", "movie"]
+
     private let fileURL: URL
+    private let tagsURL: URL
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SimpleEntertainmentList", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("items.json")
+        tagsURL = dir.appendingPathComponent("tags.json")
         load()
+        loadTags()
     }
 
-    /// Every tag in use, most-used first, so the filter bar leads with the ones
-    /// that actually earn their space.
+    /// Tags in use come first, most-used first, so the filter bar leads with the
+    /// ones that earn their space; saved-but-unused tags trail in the order they
+    /// were saved, still one click away.
     var allTags: [String] {
         var counts: [String: Int] = [:]
         for item in items {
             for tag in item.tags { counts[tag, default: 0] += 1 }
         }
-        return counts.keys.sorted { lhs, rhs in
+        let used = counts.keys.sorted { lhs, rhs in
             counts[lhs] == counts[rhs] ? lhs < rhs : counts[lhs]! > counts[rhs]!
         }
+        return used + savedTags.filter { counts[$0] == nil }
+    }
+
+    /// A tag with nothing wearing it is the only kind worth forgetting — the rest
+    /// would just reappear from the items themselves.
+    func isUnused(_ tag: String) -> Bool {
+        !items.contains { $0.hasTag(tag) }
+    }
+
+    func remember(_ tags: [String]) {
+        let fresh = tags.filter { !savedTags.contains($0) }
+        guard !fresh.isEmpty else { return }
+        savedTags.append(contentsOf: fresh)
+    }
+
+    func forget(_ tag: String) {
+        savedTags.removeAll { $0 == tag }
     }
 
     func add(title: String, tags: [String]) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         items.insert(Item(title: trimmed, tags: tags), at: 0)
+        remember(tags)
     }
 
     /// Retitle in place — handy when the same thing comes round again with new
@@ -45,6 +75,7 @@ final class Store: ObservableObject {
     func setTags(_ item: Item, tags: [String]) {
         guard let index = index(of: item) else { return }
         items[index].tags = tags
+        remember(tags)
     }
 
     func toggleFinished(_ item: Item) {
@@ -100,5 +131,23 @@ final class Store: ObservableObject {
     private func save() {
         guard let data = try? JSONEncoder().encode(items) else { return }
         try? data.write(to: fileURL)
+    }
+
+    /// No tags file yet means a first run on this version: keep the starters and
+    /// fold in whatever the existing items are already tagged with.
+    private func loadTags() {
+        guard let data = try? Data(contentsOf: tagsURL),
+              let decoded = try? JSONDecoder().decode([String].self, from: data) else {
+            remember(items.flatMap(\.tags))
+            saveTags()  // Write the starters out now, so forgetting one sticks.
+            return
+        }
+        savedTags = decoded
+        remember(items.flatMap(\.tags))
+    }
+
+    private func saveTags() {
+        guard let data = try? JSONEncoder().encode(savedTags) else { return }
+        try? data.write(to: tagsURL)
     }
 }

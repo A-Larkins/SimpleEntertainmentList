@@ -137,6 +137,7 @@ struct ContentView: View {
                 TextField(tagFieldPrompt, text: $newTags)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
+                    .tagCompletion(text: $newTags, choices: store.allTags, font: .system(size: 13))
                     .onSubmit(addItem)
 
                 TagPickerMenu(
@@ -198,6 +199,16 @@ struct ContentView: View {
                         }
                         .buttonStyle(.plain)
                         .help(activeTag == tag ? "Show everything again" : "Show only \(tag)")
+                        .contextMenu {
+                            // Only offered for tags nothing is wearing — a tag
+                            // still in use would just come straight back.
+                            if store.isUnused(tag) {
+                                Button("Forget “\(tag)”") {
+                                    if activeTag == tag { activeTag = nil }
+                                    store.forget(tag)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -236,6 +247,8 @@ struct ContentView: View {
     }
 
     private func addItem() {
+        // A ghost tag on screen is the tag you meant — Return takes it with you.
+        newTags = TagCompletion.accepting(newTags, in: store.allTags)
         var tags = Tag.parse(newTags)
         if tags.isEmpty, let activeTag {
             tags = [activeTag]

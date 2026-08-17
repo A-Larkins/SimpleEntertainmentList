@@ -103,6 +103,7 @@ struct ItemRowView: View {
                 text: item.tags.joined(separator: ", "),
                 font: .system(size: 12),
                 allowsEmpty: true,
+                completions: store.allTags,
                 onCommit: { store.setTags(item, tags: Tag.parse($0)) }
             ) {
                 HStack(spacing: 5) {
