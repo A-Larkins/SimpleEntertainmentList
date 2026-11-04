@@ -24,7 +24,7 @@ cat > "$APP/Contents/Info.plist" << EOF
     <key>CFBundleIdentifier</key>
     <string>com.andrewlarkins.simpleentertainmentlist</string>
     <key>CFBundleName</key>
-    <string>$APP_NAME</string>
+    <string>$DISPLAY_NAME</string>
     <key>CFBundleDisplayName</key>
     <string>$DISPLAY_NAME</string>
     <key>CFBundleIconFile</key>
